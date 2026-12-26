@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Download Manager — Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-mode="dashboard">
+  <div class="shell">
+    <header class="header">
+      <div class="brand">
+        <canvas id="logo" width="64" height="64" aria-hidden="true"></canvas>
+        <div>
+          <h1>Open Download Manager</h1>
+          <p class="subtitle">Single-stream media downloads — full dashboard</p>
+        </div>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Dashboard views">
+      <button id="tab-queue" class="tab active" data-view="queue" type="button" role="tab" aria-selected="true" aria-controls="view-queue">Queue</button>
+      <button id="tab-settings" class="tab" data-view="settings" type="button" role="tab" aria-selected="false" aria-controls="view-settings" tabindex="-1">Settings</button>
+      <button id="tab-protection" class="tab" data-view="protection" type="button" role="tab" aria-selected="false" aria-controls="view-protection" tabindex="-1">Protection</button>
+    </nav>
+
+    <div id="tifWarningBanner" class="tif-banner" role="status" aria-live="polite" hidden>
+      <span id="tifWarningText">Threat blocklist is empty.</span>
+      <button id="tifWarningBtn" class="mini-btn" type="button">Update</button>
+    </div>
+
+    <main class="content">
+      <section id="view-queue" class="view active" role="tabpanel" aria-labelledby="tab-queue">
+        <div class="stats">
+          <div class="stat"><b id="statActive">0</b><span>Active</span></div>
+          <div class="stat"><b id="statDone">0</b><span>Complete</span></div>
+          <div class="stat"><b id="statBlocked">0</b><span>Issues</span></div>
+          <div class="stat"><b id="statTotal">0</b><span>Total</span></div>
+        </div>
+        <div class="controls">
+          <div class="dash-row">
+            <input id="queueSearch" type="text" placeholder="Search filenames or URLs..." autocomplete="off" aria-label="Search downloads" />
+            <select id="queueSort" aria-label="Sort downloads">
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </div>
+          <div class="queue-bar">
+            <div class="chips" role="group" aria-label="Filter downloads">
+              <button class="chip active" data-filter="all" type="button" aria-pressed="true">All</button>
+              <button class="chip" data-filter="active" type="button" aria-pressed="false">Active</button>
+              <button class="chip" data-filter="complete" type="button" aria-pressed="false">Done</button>
+              <button class="chip" data-filter="blocked" type="button" aria-pressed="false">Issues</button>
+            </div>
+            <button id="clearBtn" class="link-btn" type="button">Clear finished</button>
+          </div>
+        </div>
+        <div id="list" class="list"></div>
+      </section>
+
+      <section id="view-settings" class="view" role="tabpanel" aria-labelledby="tab-settings">
+        <div class="card">
+          <div class="settings-grid">
+            <div>
+              <label class="label" for="subfolderInput">Save folder (inside browser's Downloads)</label>
+              <div class="input-group">
+                <span class="prefix">Downloads/</span>
+                <input id="subfolderInput" type="text" placeholder="default (root)" spellcheck="false" autocomplete="off" />
+              </div>
+              <p id="folderHint" class="hint">Saving to Downloads/ (does not change browser settings)</p>
+            </div>
+            <div>
+              <label class="label" for="maxConcurrentSelect">Maximum simultaneous downloads</label>
+              <select id="maxConcurrentSelect">
+                <option value="1">1 at a time</option>
+                <option value="2">2 at a time</option>
+                <option value="3" selected>3 at a time (default)</option>
+                <option value="4">4 at a time</option>
+                <option value="5">5 at a time</option>
+                <option value="6">6 at a time</option>
+              </select>
+              <p class="hint">Extra items wait in the queue until a slot opens.</p>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title">Strict signature check</div>
+              <div class="hint">Inspects the first bytes before downloading and blocks failed checks. Best-effort only — not a guarantee, because a server can send different data to the actual download.</div>
+            </div>
+            <label class="switch">
+              <input id="strictToggle" type="checkbox" checked aria-label="Strict signature check" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title">Skip duplicate downloads</div>
+              <div class="hint">Right-clicking the same media URL while it is active or waiting jumps to the existing entry instead of downloading twice.</div>
+            </div>
+            <label class="switch">
+              <input id="skipDuplicatesToggle" type="checkbox" checked aria-label="Skip duplicate downloads" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title">Per-type subfolders</div>
+              <div class="hint">Organize saved files into Images/, GIFs/, or Videos/ under your chosen folder using the detected file type.</div>
+            </div>
+            <label class="switch">
+              <input id="perTypeSubfoldersToggle" type="checkbox" aria-label="Per-type subfolders" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+        <button id="saveSettingsBtn" class="btn primary" type="button">Save settings</button>
+        <div id="savedNote" class="saved-note" role="status" aria-live="polite"></div>
+      </section>
+
+      <section id="view-protection" class="view" role="tabpanel" aria-labelledby="tab-protection">
+        <div class="card">
+          <div class="blocklist-row">
+            <div>
+              <div class="toggle-title">HaGeZi Threat Intelligence Feed (Mini)</div>
+              <div id="tifStatus" class="hint">Loading...</div>
+            </div>
+            <button id="refreshTifBtn" class="btn ghost" type="button">Update</button>
+          </div>
+          <div class="divider"></div>
+          <div class="toggle-title">Local, free, no-API-key checks</div>
+          <ul class="info-list">
+            <li>File signature (magic-byte) pre-check with a strict toggle</li>
+            <li>Raw filename &amp; URL sanitizing (spoofing Unicode, double extensions, path traversal)</li>
+            <li>Daily-cached HaGeZi TIF Mini domain check (original &amp; redirected domains)</li>
+            <li>Browser Safe Browsing monitoring &amp; saved extension verification</li>
+          </ul>
+          <div class="caveat">
+            <strong>Important limitation:</strong> The signature check is <em>not</em> a guarantee. It inspects only the initial bytes returned by a separate pre-check request. A malicious server can return valid image or video bytes to the pre-check and send a completely different file to the actual download (time-of-check/time-of-use). Browser Safe Browsing and your operating system's antivirus provide additional protection.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toggle-title" style="margin-bottom:6px;">Allowed formats</div>
+          <div class="formats">
+            <strong>Images &amp; GIF:</strong> <code>JPG</code> <code>JPEG</code> <code>PNG</code> <code>WEBP</code> <code>BMP</code> <code>AVIF</code> <code>GIF</code><br />
+            <strong>Videos:</strong> <code>MP4</code> <code>WEBM</code> <code>MOV</code> <code>MKV</code> <code>AVI</code> <code>M4V</code> <code>OGV</code><br />
+            <span class="hint">SVG, blob: streams, and DRM-protected videos are not allowed. Inline base64 data: URLs are capped at 12 MB decoded (15 MB encoded) and are not stored in history.</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toggle-title" style="margin-bottom:6px;">How to use</div>
+          <div class="hint">
+            Right-click any image, GIF, or video on a webpage and choose <strong>Download with "Open Download Manager"</strong>, or right-click a direct media link and choose <strong>Download linked media with "Open Download Manager"</strong>. Files save as standard single-stream downloads to your browser's Downloads folder (or your chosen subfolder) without changing the browser's own download location.
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Open Download Manager · Manifest V3 · No external libraries · Icons drawn in code
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="shared.js"></script>
+  <script src="icons.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>

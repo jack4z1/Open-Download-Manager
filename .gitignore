@@ -1,0 +1,9 @@
+# Test caches and generated outputs
+__pycache__/
+*.pyc
+tests/*_results.json
+*.log
+
+# OS noise
+Thumbs.db
+.DS_Store
