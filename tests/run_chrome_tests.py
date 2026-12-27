@@ -240,29 +240,29 @@ async def run_tests():
         await asyncio.sleep(0.5)
         popup_check = await popup.eval_js(
             """(() => {
-                document.querySelector('[data-view="about"]').click();
+                const tabs = Array.from(document.querySelectorAll('.tab')).map(t => t.textContent.trim());
+                document.querySelector('[data-view="settings"]').click();
                 return {
                     title: document.title,
+                    tabs,
+                    hasAboutTab: Boolean(document.querySelector('[data-view="about"]')),
                     expandAriaLabel: document.getElementById('openDashboardBtn')?.getAttribute('aria-label') || '',
                     expandHasSvg: Boolean(document.getElementById('openDashboardBtn')?.querySelector('svg')),
-                    queueTabText: document.getElementById('tab-queue')?.textContent?.trim(),
-                    aboutTabText: document.getElementById('tab-about')?.textContent?.trim(),
                     logoWidth: document.querySelector('.logo')?.width || 0,
-                    hasCaveat: document.body.innerText.toLowerCase().includes('not a guarantee')
-                        && document.body.innerText.toLowerCase().includes('different file'),
+                    hasCaveat: document.body.innerText.toLowerCase().includes('not a guarantee'),
                     hasNoExternalScripts: Array.from(document.scripts).every(s => !s.src || s.src.startsWith('chrome-extension://'))
                 };
             })()"""
         )
         popup_errors = [e for e in popup.events if e.get("method") == "Runtime.exceptionThrown"]
         record(
-            "Popup renders + TOCTOU caveat + no errors",
-            popup_check["hasCaveat"]
+            "Popup renders (Dashboard + Settings only, no About) + no errors",
+            popup_check["tabs"] == ["Dashboard", "Settings"]
+            and not popup_check["hasAboutTab"]
+            and popup_check["hasCaveat"]
             and popup_check["hasNoExternalScripts"]
             and "expand" in popup_check["expandAriaLabel"].lower()
             and popup_check["expandHasSvg"]
-            and popup_check["queueTabText"] == "Dashboard"
-            and popup_check["aboutTabText"] == "About"
             and len(popup_errors) == 0,
             f"{popup_check}, exceptions={len(popup_errors)}",
         )
@@ -274,23 +274,28 @@ async def run_tests():
         dash_check = await dash.eval_js(
             """(() => {
                 const tabs = Array.from(document.querySelectorAll('.tab')).map(t => t.textContent.trim());
-                document.querySelector('[data-view="settings"]').click();
+                document.querySelector('[data-view="about"]').click();
                 return {
                     mode: document.body.dataset.mode,
                     tabs,
                     hasAboutTab: Boolean(document.querySelector('[data-view="about"]')),
+                    hasTifBtn: Boolean(document.getElementById('refreshTifBtn')),
+                    hasNativeBtn: Boolean(document.getElementById('recheckNativeBtn')),
                     hasSearch: Boolean(document.getElementById('queueSearch')),
                     hasSort: Boolean(document.getElementById('queueSort')),
                     hasCaveat: document.body.innerText.toLowerCase().includes('not a guarantee')
+                        && document.body.innerText.toLowerCase().includes('different file')
                 };
             })()"""
         )
         dash_errors = [e for e in dash.events if e.get("method") == "Runtime.exceptionThrown"]
         record(
-            "Expanded view renders + 2 tabs only (no About) + search/sort + caveat",
+            "Expanded view renders + Dashboard/Settings/About + search/sort + caveat",
             dash_check["mode"] == "dashboard"
-            and dash_check["tabs"] == ["Dashboard", "Settings"]
-            and not dash_check["hasAboutTab"]
+            and dash_check["tabs"] == ["Dashboard", "Settings", "About"]
+            and dash_check["hasAboutTab"]
+            and dash_check["hasTifBtn"]
+            and dash_check["hasNativeBtn"]
             and dash_check["hasSearch"]
             and dash_check["hasSort"]
             and dash_check["hasCaveat"]

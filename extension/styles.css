@@ -828,42 +828,29 @@ body[data-mode="dashboard"] .divider {
   transform: translateX(16px);
 }
 
-/* Compact About view */
-#view-about .card {
-  padding: 7px 9px;
-  margin-bottom: 6px;
-}
-
-#view-about .card:last-child {
-  margin-bottom: 0;
-}
-
-#view-about .divider {
-  margin: 5px 0;
-}
-
+/* About view (expanded tab) */
 .about-list {
-  margin: 2px 0 0 15px;
-  font-size: 11px;
+  margin: 6px 0 0 18px;
+  font-size: 12.5px;
   color: var(--muted);
-  line-height: 1.32;
+  line-height: 1.65;
 }
 
 .caveat {
-  margin-top: 5px;
-  padding: 5px 7px;
+  margin-top: 12px;
+  padding: 10px 12px;
   background: var(--warn-bg);
   border: 1px solid var(--warn-border);
-  border-radius: 6px;
-  font-size: 11px;
+  border-radius: 8px;
+  font-size: 12px;
   color: var(--text);
-  line-height: 1.28;
+  line-height: 1.48;
 }
 
 .formats {
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--muted);
-  line-height: 1.36;
+  line-height: 1.7;
 }
 
 .formats strong {

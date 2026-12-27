@@ -31,7 +31,6 @@
     <nav class="tabs" role="tablist" aria-label="Popup views">
       <button id="tab-queue" class="tab active" data-view="queue" type="button" role="tab" aria-selected="true" aria-controls="view-queue">Dashboard</button>
       <button id="tab-settings" class="tab" data-view="settings" type="button" role="tab" aria-selected="false" aria-controls="view-settings" tabindex="-1">Settings</button>
-      <button id="tab-about" class="tab" data-view="about" type="button" role="tab" aria-selected="false" aria-controls="view-about" tabindex="-1">About</button>
     </nav>
 
     <div id="tifWarningBanner" class="tif-banner" role="status" aria-live="polite" hidden>
@@ -126,44 +125,6 @@
         </div>
         <button id="saveSettingsBtn" class="btn primary full" type="button">Save settings</button>
         <div id="savedNote" class="saved-note" role="status" aria-live="polite"></div>
-      </section>
-
-      <section id="view-about" class="view" role="tabpanel" aria-labelledby="tab-about">
-        <div class="card">
-          <div class="blocklist-row">
-            <div>
-              <div class="toggle-title">HaGeZi TIF Mini blocklist</div>
-              <div id="tifStatus" class="hint">Loading...</div>
-            </div>
-            <button id="refreshTifBtn" class="btn primary small" type="button">Update</button>
-          </div>
-          <div class="divider"></div>
-          <div class="blocklist-row">
-            <div>
-              <div class="toggle-title">Stream engine (yt-dlp + ffmpeg)</div>
-              <div id="nativeStatus" class="hint">Checking...</div>
-            </div>
-            <button id="recheckNativeBtn" class="btn secondary small" type="button">Check</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="toggle-title">Free local safety checks</div>
-          <ul class="about-list">
-            <li>Header check, raw filename &amp; Unicode spoof blocking</li>
-            <li>HaGeZi domain, Safe Browsing &amp; extension checks</li>
-          </ul>
-          <div class="caveat">
-            <strong>Not a guarantee:</strong> Signature check reads initial bytes from a separate request; a server can send a different file to the download.
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="formats">
-            <strong>Images:</strong> JPG, JPEG, PNG, WEBP, BMP, AVIF, GIF<br />
-            <strong>Videos:</strong> MP4, WEBM, MOV, MKV, AVI, M4V, OGV (no SVG/DRM)
-          </div>
-        </div>
       </section>
     </main>
 

@@ -21,6 +21,7 @@
     <nav class="tabs" role="tablist" aria-label="Expanded views">
       <button id="tab-queue" class="tab active" data-view="queue" type="button" role="tab" aria-selected="true" aria-controls="view-queue">Dashboard</button>
       <button id="tab-settings" class="tab" data-view="settings" type="button" role="tab" aria-selected="false" aria-controls="view-settings" tabindex="-1">Settings</button>
+      <button id="tab-about" class="tab" data-view="about" type="button" role="tab" aria-selected="false" aria-controls="view-about" tabindex="-1">About</button>
     </nav>
 
     <div id="tifWarningBanner" class="tif-banner" role="status" aria-live="polite" hidden>
@@ -124,6 +125,48 @@
         </div>
         <button id="saveSettingsBtn" class="btn primary" type="button">Save settings</button>
         <div id="savedNote" class="saved-note" role="status" aria-live="polite"></div>
+      </section>
+
+      <section id="view-about" class="view" role="tabpanel" aria-labelledby="tab-about">
+        <div class="card">
+          <div class="blocklist-row">
+            <div>
+              <div class="toggle-title">HaGeZi TIF Mini blocklist</div>
+              <div id="tifStatus" class="hint">Loading...</div>
+            </div>
+            <button id="refreshTifBtn" class="btn primary small" type="button">Update</button>
+          </div>
+          <div class="divider"></div>
+          <div class="blocklist-row">
+            <div>
+              <div class="toggle-title">Local stream engine (yt-dlp + ffmpeg)</div>
+              <div id="nativeStatus" class="hint">Checking...</div>
+            </div>
+            <button id="recheckNativeBtn" class="btn secondary small" type="button">Check</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toggle-title">Free, local, no-API-key safety checks</div>
+          <ul class="about-list">
+            <li>File signature (magic-byte) pre-check with strict toggle</li>
+            <li>Raw filename checks for spoofing Unicode and double extensions</li>
+            <li>HaGeZi TIF Mini domain check (original &amp; redirected domains)</li>
+            <li>Browser Safe Browsing monitoring &amp; saved extension verification</li>
+          </ul>
+          <div class="caveat">
+            <strong>Important limitation:</strong> The signature check is <em>not</em> a guarantee. It reads only the first bytes returned by a separate pre-check request, so a malicious server can send valid image bytes to the check and a different file to the actual download. Keep browser Safe Browsing and OS antivirus enabled.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toggle-title">Allowed formats</div>
+          <div class="formats" style="margin-top: 6px;">
+            <strong>Images &amp; GIF:</strong> JPG, JPEG, PNG, WEBP, BMP, AVIF, GIF<br />
+            <strong>Videos:</strong> MP4, WEBM, MOV, MKV, AVI, M4V, OGV<br />
+            <strong>Blocked:</strong> SVG files, DRM-protected streams
+          </div>
+        </div>
       </section>
     </main>
 
