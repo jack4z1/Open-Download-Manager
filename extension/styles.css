@@ -57,7 +57,7 @@ html {
 
 body {
   width: 344px;
-  height: 468px;
+  height: auto;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
@@ -79,7 +79,6 @@ body[data-mode="dashboard"] {
 .shell {
   display: flex;
   flex-direction: column;
-  height: 100%;
 }
 
 body[data-mode="dashboard"] .shell {
@@ -232,13 +231,14 @@ body[data-mode="dashboard"] .tif-banner {
 
 /* Main content */
 .content {
-  flex: 1;
+  max-height: 368px;
   overflow-y: auto;
   padding: 9px 10px;
   background: var(--bg);
 }
 
 body[data-mode="dashboard"] .content {
+  max-height: none;
   overflow: visible;
   padding: 18px 24px 28px;
 }
@@ -893,8 +893,11 @@ body[data-mode="dashboard"] .footer {
   color: #2f7d09;
   font-size: 11px;
   font-weight: 500;
-  margin-top: 4px;
-  min-height: 15px;
+  margin-top: 5px;
+}
+
+.saved-note:empty {
+  display: none;
 }
 
 .saved-note.dirty {
