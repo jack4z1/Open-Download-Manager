@@ -154,10 +154,10 @@
     }
   }
 
-  function makeButton(label, onClick, isDanger = false, disabled = false, title = "") {
+  function makeButton(label, onClick, variant = "", disabled = false, title = "") {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = isDanger ? "mini-btn danger" : "mini-btn";
+    btn.className = variant ? `mini-btn ${variant}` : "mini-btn";
     btn.textContent = label;
     btn.disabled = disabled;
     if (title) btn.title = title;
@@ -174,7 +174,7 @@
         makeButton("Cancel", async () => {
           await send({ type: "cancel", itemId: item.id, downloadId: item.downloadId });
           await refresh();
-        }, true)
+        }, "danger")
       );
       return actions;
     }
@@ -192,7 +192,7 @@
         makeButton("Cancel", async () => {
           await send({ type: "cancel", itemId: item.id, downloadId: item.downloadId });
           await refresh();
-        }, true)
+        }, "danger")
       );
       return actions;
     }
@@ -203,14 +203,14 @@
           makeButton("Resume", async () => {
             await send({ type: "resume", downloadId: item.downloadId });
             await refresh();
-          })
+          }, "alt")
         );
       }
       actions.appendChild(
         makeButton("Cancel", async () => {
           await send({ type: "cancel", itemId: item.id, downloadId: item.downloadId });
           await refresh();
-        }, true)
+        }, "danger")
       );
       return actions;
     }
@@ -219,14 +219,14 @@
       actions.appendChild(
         makeButton("Show in folder", async () => {
           await send({ type: "show", downloadId: item.downloadId });
-        })
+        }, "alt")
       );
     } else if (item.status === "complete" && item.isStream && item.savedPath) {
       actions.appendChild(
         makeButton("Show in folder", async () => {
           const res = await send({ type: "revealFile", itemId: item.id });
           if (res && !res.ok && res.error) showToast(res.error);
-        })
+        }, "alt")
       );
     }
 
@@ -240,7 +240,7 @@
             if (res && res.error) showToast(res.error);
             await refresh();
           },
-          false,
+          "alt",
           !canRetry,
           canRetry ? "" : "Inline data: URLs are not stored in history; right-click the image again."
         )
@@ -560,7 +560,10 @@
     }
   }
 
-  $("refreshTifBtn").addEventListener("click", triggerBlocklistRefresh);
+  const refreshTifBtn = $("refreshTifBtn");
+  if (refreshTifBtn) {
+    refreshTifBtn.addEventListener("click", triggerBlocklistRefresh);
+  }
   if ($("tifWarningBtn")) {
     $("tifWarningBtn").addEventListener("click", triggerBlocklistRefresh);
   }
@@ -634,6 +637,8 @@
   });
 
   send({ type: "clearBadge" }).catch(() => {});
-  send({ type: "checkNativeHost" }).then((r) => r?.ok && renderNativeStatus(r.status)).catch(() => {});
+  if ($("nativeStatus")) {
+    send({ type: "checkNativeHost" }).then((r) => r?.ok && renderNativeStatus(r.status)).catch(() => {});
+  }
   refresh();
 })();

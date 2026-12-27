@@ -240,10 +240,13 @@ async def run_tests():
         await asyncio.sleep(0.5)
         popup_check = await popup.eval_js(
             """(() => {
-                document.querySelector('[data-view="protection"]').click();
+                document.querySelector('[data-view="about"]').click();
                 return {
                     title: document.title,
-                    logoWidth: document.getElementById('logo')?.width || 0,
+                    expandText: document.getElementById('openDashboardBtn')?.textContent?.trim(),
+                    queueTabText: document.getElementById('tab-queue')?.textContent?.trim(),
+                    aboutTabText: document.getElementById('tab-about')?.textContent?.trim(),
+                    logoWidth: document.querySelector('.logo')?.width || 0,
                     hasCaveat: document.body.innerText.toLowerCase().includes('not a guarantee')
                         && document.body.innerText.toLowerCase().includes('different file'),
                     hasNoExternalScripts: Array.from(document.scripts).every(s => !s.src || s.src.startsWith('chrome-extension://'))
@@ -253,7 +256,12 @@ async def run_tests():
         popup_errors = [e for e in popup.events if e.get("method") == "Runtime.exceptionThrown"]
         record(
             "Popup renders + TOCTOU caveat + no errors",
-            popup_check["hasCaveat"] and popup_check["hasNoExternalScripts"] and len(popup_errors) == 0,
+            popup_check["hasCaveat"]
+            and popup_check["hasNoExternalScripts"]
+            and popup_check["expandText"] == "Expand"
+            and popup_check["queueTabText"] == "Dashboard"
+            and popup_check["aboutTabText"] == "About"
+            and len(popup_errors) == 0,
             f"{popup_check}, exceptions={len(popup_errors)}",
         )
 
@@ -263,9 +271,12 @@ async def run_tests():
         await asyncio.sleep(0.5)
         dash_check = await dash.eval_js(
             """(() => {
-                document.querySelector('[data-view="protection"]').click();
+                const tabs = Array.from(document.querySelectorAll('.tab')).map(t => t.textContent.trim());
+                document.querySelector('[data-view="settings"]').click();
                 return {
                     mode: document.body.dataset.mode,
+                    tabs,
+                    hasAboutTab: Boolean(document.querySelector('[data-view="about"]')),
                     hasSearch: Boolean(document.getElementById('queueSearch')),
                     hasSort: Boolean(document.getElementById('queueSort')),
                     hasCaveat: document.body.innerText.toLowerCase().includes('not a guarantee')
@@ -274,8 +285,14 @@ async def run_tests():
         )
         dash_errors = [e for e in dash.events if e.get("method") == "Runtime.exceptionThrown"]
         record(
-            "Dashboard renders + search/sort + TOCTOU caveat",
-            dash_check["mode"] == "dashboard" and dash_check["hasSearch"] and dash_check["hasSort"] and dash_check["hasCaveat"] and len(dash_errors) == 0,
+            "Expanded view renders + 2 tabs only (no About) + search/sort + caveat",
+            dash_check["mode"] == "dashboard"
+            and dash_check["tabs"] == ["Dashboard", "Settings"]
+            and not dash_check["hasAboutTab"]
+            and dash_check["hasSearch"]
+            and dash_check["hasSort"]
+            and dash_check["hasCaveat"]
+            and len(dash_errors) == 0,
             f"{dash_check}, exceptions={len(dash_errors)}",
         )
 

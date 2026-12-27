@@ -10,27 +10,27 @@
   <div class="shell">
     <header class="header">
       <div class="brand">
-        <img class="logo" src="icons/icon48.png" width="32" height="32" alt="Open Download Manager" />
+        <img class="logo" src="icons/icon48.png" width="30" height="30" alt="Open Download Manager" />
         <div>
           <h1>Open Download Manager</h1>
           <p class="subtitle">Media &amp; streaming downloads</p>
         </div>
       </div>
       <div class="header-actions">
-        <button id="pageVideoBtn" class="btn primary small" type="button" title="Download video from the active tab using local yt-dlp + ffmpeg">Page video</button>
-        <button id="openDashboardBtn" class="btn ghost small" type="button" title="Open full-tab dashboard">Dashboard</button>
+        <button id="pageVideoBtn" class="btn primary small" type="button" title="Download video from active tab">Page video</button>
+        <button id="openDashboardBtn" class="btn secondary small" type="button" title="Open expanded view in a new tab">Expand</button>
       </div>
     </header>
 
     <nav class="tabs" role="tablist" aria-label="Popup views">
-      <button id="tab-queue" class="tab active" data-view="queue" type="button" role="tab" aria-selected="true" aria-controls="view-queue">Queue</button>
+      <button id="tab-queue" class="tab active" data-view="queue" type="button" role="tab" aria-selected="true" aria-controls="view-queue">Dashboard</button>
       <button id="tab-settings" class="tab" data-view="settings" type="button" role="tab" aria-selected="false" aria-controls="view-settings" tabindex="-1">Settings</button>
-      <button id="tab-protection" class="tab" data-view="protection" type="button" role="tab" aria-selected="false" aria-controls="view-protection" tabindex="-1">Protection</button>
+      <button id="tab-about" class="tab" data-view="about" type="button" role="tab" aria-selected="false" aria-controls="view-about" tabindex="-1">About</button>
     </nav>
 
     <div id="tifWarningBanner" class="tif-banner" role="status" aria-live="polite" hidden>
       <span id="tifWarningText">Threat blocklist is empty.</span>
-      <button id="tifWarningBtn" class="mini-btn" type="button">Update</button>
+      <button id="tifWarningBtn" class="mini-btn alt" type="button">Update</button>
     </div>
 
     <main class="content">
@@ -56,26 +56,26 @@
 
       <section id="view-settings" class="view" role="tabpanel" aria-labelledby="tab-settings">
         <div class="card">
-          <div class="settings-grid">
+          <div class="settings-top-grid">
             <div>
-              <label class="label" for="subfolderInput">Save folder (inside Downloads)</label>
+              <label class="label" for="subfolderInput">Subfolder (in Downloads)</label>
               <div class="input-group">
-                <span class="prefix">Downloads/</span>
-                <input id="subfolderInput" type="text" placeholder="default (root)" spellcheck="false" autocomplete="off" />
+                <span class="prefix">DL/</span>
+                <input id="subfolderInput" type="text" placeholder="root" spellcheck="false" autocomplete="off" />
               </div>
-              <p id="folderHint" class="hint">Saving to Downloads/ (does not change browser settings)</p>
+              <p id="folderHint" class="hint">Downloads/</p>
             </div>
             <div>
-              <label class="label" for="maxConcurrentSelect">Simultaneous downloads</label>
+              <label class="label" for="maxConcurrentSelect">Simultaneous</label>
               <select id="maxConcurrentSelect">
                 <option value="1">1 at a time</option>
                 <option value="2">2 at a time</option>
-                <option value="3" selected>3 at a time (default)</option>
+                <option value="3" selected>3 (default)</option>
                 <option value="4">4 at a time</option>
                 <option value="5">5 at a time</option>
                 <option value="6">6 at a time</option>
               </select>
-              <p class="hint">Extra items wait in the queue until a slot opens.</p>
+              <p class="hint">Queue limit (1–6)</p>
             </div>
           </div>
 
@@ -84,7 +84,7 @@
           <div class="toggle-row">
             <div>
               <div class="toggle-title">Strict signature check</div>
-              <div class="hint">Checks the first bytes before downloading and blocks failed checks. Best-effort only — not a guarantee.</div>
+              <div class="hint">Checks first bytes only — not a guarantee.</div>
             </div>
             <label class="switch">
               <input id="strictToggle" type="checkbox" checked aria-label="Strict signature check" />
@@ -96,8 +96,8 @@
 
           <div class="toggle-row">
             <div>
-              <div class="toggle-title">Skip duplicate downloads</div>
-              <div class="hint">Avoids queuing the same URL twice while it is active or waiting.</div>
+              <div class="toggle-title">Skip duplicates</div>
+              <div class="hint">Avoids queuing the same active URL twice.</div>
             </div>
             <label class="switch">
               <input id="skipDuplicatesToggle" type="checkbox" checked aria-label="Skip duplicate downloads" />
@@ -110,7 +110,7 @@
           <div class="toggle-row">
             <div>
               <div class="toggle-title">Per-type subfolders</div>
-              <div class="hint">Save into Images/, GIFs/, or Videos/ under your chosen folder using the detected type.</div>
+              <div class="hint">Sort into Images/, GIFs/, Videos/ by type.</div>
             </div>
             <label class="switch">
               <input id="perTypeSubfoldersToggle" type="checkbox" aria-label="Per-type subfolders" />
@@ -122,49 +122,47 @@
         <div id="savedNote" class="saved-note" role="status" aria-live="polite"></div>
       </section>
 
-      <section id="view-protection" class="view" role="tabpanel" aria-labelledby="tab-protection">
+      <section id="view-about" class="view" role="tabpanel" aria-labelledby="tab-about">
         <div class="card">
           <div class="blocklist-row">
             <div>
               <div class="toggle-title">HaGeZi TIF Mini blocklist</div>
               <div id="tifStatus" class="hint">Loading...</div>
             </div>
-            <button id="refreshTifBtn" class="btn ghost" type="button">Update</button>
+            <button id="refreshTifBtn" class="btn primary small" type="button">Update</button>
           </div>
           <div class="divider"></div>
           <div class="blocklist-row">
             <div>
-              <div class="toggle-title">Local stream engine (yt-dlp + ffmpeg)</div>
+              <div class="toggle-title">Stream engine (yt-dlp + ffmpeg)</div>
               <div id="nativeStatus" class="hint">Checking...</div>
             </div>
-            <button id="recheckNativeBtn" class="btn ghost" type="button">Check</button>
-          </div>
-          <div class="divider"></div>
-          <div class="toggle-title">Local, free, no-API-key checks</div>
-          <ul class="info-list">
-            <li>File signature (magic-byte) pre-check with strict toggle</li>
-            <li>Raw filename checks for spoofing Unicode and double extensions</li>
-            <li>HaGeZi TIF Mini domain check (original &amp; redirected domains)</li>
-            <li>Browser Safe Browsing monitoring &amp; saved extension verification</li>
-          </ul>
-          <div class="caveat">
-            <strong>Important limitation:</strong> The signature check is <em>not</em> a guarantee. It reads only the first bytes returned by a separate pre-check request, so a malicious server can send valid image bytes to the check and a different file to the actual download. Keep browser Safe Browsing and OS antivirus enabled.
+            <button id="recheckNativeBtn" class="btn secondary small" type="button">Check</button>
           </div>
         </div>
 
         <div class="card">
-          <div class="toggle-title" style="margin-bottom:6px;">Allowed formats</div>
+          <div class="toggle-title">Free local safety checks</div>
+          <ul class="about-list">
+            <li>File header check, raw filename &amp; Unicode spoof blocking</li>
+            <li>HaGeZi domain check, Safe Browsing &amp; saved extension check</li>
+          </ul>
+          <div class="caveat">
+            <strong>Not a guarantee:</strong> The signature check reads only initial bytes from a separate request; a server can send a different file to the actual download.
+          </div>
+        </div>
+
+        <div class="card">
           <div class="formats">
-            <strong>Images &amp; GIF:</strong> <code>JPG</code> <code>JPEG</code> <code>PNG</code> <code>WEBP</code> <code>BMP</code> <code>AVIF</code> <code>GIF</code><br />
-            <strong>Videos:</strong> <code>MP4</code> <code>WEBM</code> <code>MOV</code> <code>MKV</code> <code>AVI</code> <code>M4V</code> <code>OGV</code><br />
-            <span class="hint">SVG, blob: streams, and DRM-protected videos are not allowed.</span>
+            <strong>Images:</strong> JPG, JPEG, PNG, WEBP, BMP, AVIF, GIF<br />
+            <strong>Videos:</strong> MP4, WEBM, MOV, MKV, AVI, M4V, OGV &nbsp;·&nbsp; No SVG / DRM
           </div>
         </div>
       </section>
     </main>
 
     <footer class="footer">
-      Right-click media and choose Download with "Open Download Manager"
+      Right-click media → Download with "Open Download Manager"
     </footer>
   </div>
 
