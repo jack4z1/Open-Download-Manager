@@ -56,3 +56,15 @@
 - **Real `DangerType` browser trigger & real upstream HaGeZi fetch:** `DangerType` policy used stubbed `cancel`/`removeFile` calls; `refreshBlocklist()` cache preservation monkey-patched `fetch` to local `/tif-login`.
 - **Untested formats / paths:** `BMP`, `AVIF`, `WEBM`, `MOV`, `MKV`, `AVI`, `M4V`, `OGV`, `JPEG`, `SVG`, `blob:`, oversized `data:` URLs (> 12 MB / 15 MB), `strictScan: false`, Pause/Resume button clicks, real service-worker kill/restart, and `/redirect-evil.jpg`.
 - **No claim of "0 defects"** is made for any untested browser, format, or code path listed above.
+
+---
+
+## Pinterest Direct MP4 Lookup (`tests/run_pinterest_tests.py`) — 5/5 Passed
+
+| Test | Status | Evidence |
+|---|---|---|
+| Host & pin detection (regional + `pin.it`, spoofed domains rejected) | **PASS** | `pinterest.com`, `in.pinterest.com`, `pinterest.co.uk`, `pin.it`, and feed-with-`linkUrl` detected; `evil-pinterest.com`, `pinterest.evil.com`, and `youtube.com` rejected. |
+| MP4 extraction priority & strict filtering | **PASS** | Extracted `og:video:secure_url`, JSON-LD `contentUrl`, `targetPinId`-scoped `V_720P` (`\/`-escaped), and `\u002F`-escaped `v1.pinimg.com` MP4 URLs; rejected `evil.example`, insecure `http://`, and `.m3u8`. |
+| Non-Pinterest `blob:` still blocked; Pinterest feed guidance | **PASS** | YouTube `blob:` stayed blocked with generic message; Pinterest home feed showed `"Open this Pinterest Pin in its own page (pinterest.com/pin/...)..."`. |
+| End-to-end `blob:` → direct MP4 saved in `Videos/` | **PASS** | Chrome 159 saved `pin-test/Videos/sample.mp4` (`exists=True`) after running all safety checks *(with `resolvePinterestVideoUrl` stubbed to return local `/sample.mp4` — live Pinterest Pin page HTML fetch was not executed offline)*. |
+| Cancel signal aborts lookup cleanly | **PASS** | Pre-aborted `AbortSignal` returned `{ ok: false, canceled: true }`. |

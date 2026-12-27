@@ -1492,7 +1492,232 @@ async function handleDataUrlDownload(itemId, srcUrl, subfolder) {
   });
 }
 
-async function handleDownloadRequest(srcUrl, { sourcePageUrl = "", isRetry = false } = {}) {
+// ---------- Pinterest Direct MP4 Lookup (keeps general blob:/DRM blocking intact) ----------
+
+const PINTEREST_HOST_REGEX = /^(?:[a-z0-9-]+\.)?pinterest\.[a-z]{2,3}(?:\.[a-z]{2})?$/i;
+const PIN_IT_HOST_REGEX = /^(?:www\.)?pin\.it$/i;
+const PINIMG_VIDEO_HOST_REGEX = /^[a-z0-9-]+\.pinimg\.com$/i;
+const PINTEREST_PIN_ID_REGEX = /\/pin\/(?:[^/?#]*--)?(\d{6,})(?:[/?#]|$)/i;
+const MAX_PIN_HTML_BYTES = 2.5 * 1024 * 1024;
+
+function isPinterestHost(hostname) {
+  const h = (hostname || "").toLowerCase();
+  return PINTEREST_HOST_REGEX.test(h) || PIN_IT_HOST_REGEX.test(h);
+}
+
+function parsePinterestPinCandidate(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+  if (!isPinterestHost(parsed.hostname)) return null;
+
+  const isShort = PIN_IT_HOST_REGEX.test(parsed.hostname) && parsed.pathname.length > 1;
+  const pinMatch = parsed.pathname.match(PINTEREST_PIN_ID_REGEX);
+  if (!isShort && !pinMatch) return null;
+
+  return {
+    url: `https://${parsed.hostname}${parsed.pathname}`,
+    pinId: pinMatch ? pinMatch[1] : ""
+  };
+}
+
+function findPinterestPinContext(pageUrl, linkUrl) {
+  const fromPage = parsePinterestPinCandidate(pageUrl);
+  if (fromPage) return { kind: "pin", ...fromPage };
+  const fromLink = parsePinterestPinCandidate(linkUrl);
+  if (fromLink) return { kind: "pin", ...fromLink };
+
+  try {
+    const parsed = new URL(pageUrl);
+    if (isPinterestHost(parsed.hostname)) {
+      return { kind: "feed", url: "", pinId: "" };
+    }
+  } catch {
+    // Not a Pinterest page
+  }
+  return { kind: "none", url: "", pinId: "" };
+}
+
+function normalizePinimgMp4Url(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  const cleaned = raw
+    .replace(/\\u002[fF]/g, "/")
+    .replace(/\\\//g, "/")
+    .replace(/&amp;/g, "&")
+    .trim();
+  let parsed;
+  try {
+    parsed = new URL(cleaned);
+  } catch {
+    return "";
+  }
+  if (parsed.protocol !== "https:") return "";
+  if (!PINIMG_VIDEO_HOST_REGEX.test(parsed.hostname)) return "";
+  if (!parsed.pathname.toLowerCase().endsWith(".mp4")) return "";
+  return parsed.href;
+}
+
+function extractUrlsFromPattern(text, regex) {
+  const found = [];
+  const seen = new Set();
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const normalized = normalizePinimgMp4Url(match[1]);
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      found.push(normalized);
+    }
+  }
+  return found;
+}
+
+function extractPinterestMp4Url(html, targetPinId = "") {
+  if (!html || typeof html !== "string") return "";
+
+  // 1. Open Graph meta tags (point directly to the opened Pin's video)
+  const ogPatterns = [
+    /<meta[^>]+(?:property|name)=["']og:video:secure_url["'][^>]+content=["']([^"']+)["']/gi,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:video:secure_url["']/gi,
+    /<meta[^>]+(?:property|name)=["']og:video["'][^>]+content=["']([^"']+)["']/gi,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:video["']/gi
+  ];
+  for (const re of ogPatterns) {
+    const hits = extractUrlsFromPattern(html, re);
+    if (hits.length > 0) return hits[0];
+  }
+
+  // 2. JSON-LD VideoObject contentUrl
+  const contentUrls = extractUrlsFromPattern(html, /"contentUrl"\s*:\s*"([^"]+)"/gi);
+  if (contentUrls.length > 0) return contentUrls[0];
+
+  // 3. Pinterest video_list keys (prefer highest progressive MP4 quality near targetPinId)
+  let scopedHtml = html;
+  if (targetPinId) {
+    const pinIdx = html.indexOf(`"${targetPinId}"`);
+    if (pinIdx !== -1) {
+      scopedHtml = html.slice(pinIdx, Math.min(html.length, pinIdx + 60000));
+    }
+  }
+
+  const qualityKeys = ["V_1080P", "V_720P", "V_EXP7", "V_480P", "V_360P", "V_240P"];
+  for (const key of qualityKeys) {
+    const re = new RegExp(`"${key}"\\s*:\\s*\\{[^}]{0,600}?"url"\\s*:\\s*"([^"]+)"`, "gi");
+    const scopedHits = extractUrlsFromPattern(scopedHtml, re);
+    if (scopedHits.length > 0) return scopedHits[0];
+  }
+  if (scopedHtml !== html) {
+    for (const key of qualityKeys) {
+      const re = new RegExp(`"${key}"\\s*:\\s*\\{[^}]{0,600}?"url"\\s*:\\s*"([^"]+)"`, "gi");
+      const allHits = extractUrlsFromPattern(html, re);
+      if (allHits.length > 0) return allHits[0];
+    }
+  }
+
+  // 4. Fallback: any valid https://*.pinimg.com/videos/...mp4 URL (prefer 1080/720)
+  const fallbackHits = extractUrlsFromPattern(
+    scopedHtml,
+    /(https:(?:\\\/\\\/|\\u002[fF]\\u002[fF]|\/\/)[a-z0-9-]+\.pinimg\.com(?:\\\/|\\u002[fF]|\/)videos(?:\\\/|\\u002[fF]|\/)[^"'\\<>\s]*?\.mp4)/gi
+  );
+  const allFallback = fallbackHits.length > 0
+    ? fallbackHits
+    : extractUrlsFromPattern(
+        html,
+        /(https:(?:\\\/\\\/|\\u002[fF]\\u002[fF]|\/\/)[a-z0-9-]+\.pinimg\.com(?:\\\/|\\u002[fF]|\/)videos(?:\\\/|\\u002[fF]|\/)[^"'\\<>\s]*?\.mp4)/gi
+      );
+  if (allFallback.length === 0) return "";
+
+  const best =
+    allFallback.find((u) => /1080/.test(u)) ||
+    allFallback.find((u) => /720/.test(u)) ||
+    allFallback[0];
+  return best;
+}
+
+async function readResponseTextCapped(res, maxBytes) {
+  if (!res.body || typeof res.body.getReader !== "function") {
+    const text = await res.text();
+    return text.slice(0, maxBytes);
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (total < maxBytes) {
+    const { value, done } = await reader.read();
+    if (done || !value) break;
+    const take = Math.min(value.byteLength, maxBytes - total);
+    chunks.push(take === value.byteLength ? value : value.subarray(0, take));
+    total += take;
+  }
+  reader.cancel().catch(() => {});
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: false }).decode(merged);
+}
+
+async function resolvePinterestVideoUrl(pinUrl, pinId, externalSignal) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), S.FETCH_TIMEOUT_MS);
+  const onAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timer);
+      return { ok: false, canceled: true, reason: "Canceled by user." };
+    }
+    externalSignal.addEventListener("abort", onAbort, { once: true });
+  }
+
+  try {
+    const res = await fetch(pinUrl, {
+      method: "GET",
+      credentials: "include",
+      redirect: "follow",
+      cache: "no-store",
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      return { ok: false, reason: `Could not read Pinterest Pin page (HTTP ${res.status}).` };
+    }
+    const finalHost = (() => {
+      try { return new URL(res.url).hostname; } catch { return ""; }
+    })();
+    if (finalHost && !isPinterestHost(finalHost)) {
+      return { ok: false, reason: "Pinterest Pin page redirected to an unexpected domain." };
+    }
+
+    const html = await readResponseTextCapped(res, MAX_PIN_HTML_BYTES);
+    const mp4Url = extractPinterestMp4Url(html, pinId);
+    if (!mp4Url) {
+      return {
+        ok: false,
+        reason: "Could not find a direct MP4 link on this Pinterest Pin (it may only offer HLS streaming)."
+      };
+    }
+    return { ok: true, url: mp4Url };
+  } catch (err) {
+    if (externalSignal && externalSignal.aborted) {
+      return { ok: false, canceled: true, reason: "Canceled by user." };
+    }
+    const msg =
+      err?.name === "AbortError"
+        ? "Timed out looking up the Pinterest Pin's direct MP4 link."
+        : `Could not look up Pinterest MP4 link: ${String(err?.message || err)}`;
+    return { ok: false, reason: msg };
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener("abort", onAbort);
+  }
+}
+
+async function handleDownloadRequest(srcUrl, { sourcePageUrl = "", linkUrl = "", isRetry = false } = {}) {
   if (!srcUrl || typeof srcUrl !== "string") {
     return { ok: false, error: "No URL provided." };
   }
@@ -1520,14 +1745,79 @@ async function handleDownloadRequest(srcUrl, { sourcePageUrl = "", isRetry = fal
   const itemId = makeItemId();
 
   if (srcUrl.startsWith("blob:") || srcUrl.startsWith("filesystem:")) {
+    const pinCtx = srcUrl.startsWith("blob:")
+      ? findPinterestPinContext(sourcePageUrl, linkUrl)
+      : { kind: "none" };
+
+    if (pinCtx.kind === "pin") {
+      const lookupController = new AbortController();
+      preflightControllers.set(itemId, lookupController);
+      activeScans.add(itemId);
+
+      await addHistoryItem({
+        id: itemId,
+        downloadId: null,
+        filename: "Pinterest video",
+        subfolder,
+        url: pinCtx.url,
+        fullUrl: pinCtx.url,
+        downloadUrl: "",
+        sourcePageUrl,
+        isDataUrl: false,
+        format: "MP4",
+        category: "video",
+        status: "scanning",
+        reason: "Looking up direct MP4 link on Pinterest Pin...",
+        cancelRequested: false,
+        createdAt: Date.now()
+      });
+      await setBadge("...", "#2563eb");
+      broadcast({ type: "state-updated" });
+
+      let resolved;
+      try {
+        resolved = await resolvePinterestVideoUrl(pinCtx.url, pinCtx.pinId, lookupController.signal);
+      } finally {
+        preflightControllers.delete(itemId);
+        activeScans.delete(itemId);
+      }
+
+      if (resolved.canceled || canceledItems.has(itemId)) {
+        canceledItems.delete(itemId);
+        await updateHistoryItem((x) => x.id === itemId, {
+          status: "canceled",
+          reason: "Canceled by user.",
+          filename: "Canceled"
+        });
+        broadcast({ type: "state-updated" });
+        return { ok: false, id: itemId, canceled: true };
+      }
+
+      if (!resolved.ok) {
+        await failItem(itemId, "pinterest-video", resolved.reason);
+        return { ok: false, id: itemId, error: resolved.reason };
+      }
+
+      // Remove the temporary lookup card and run the resolved MP4 through EVERY normal check
+      await withLock(async () => {
+        const history = await readHistoryRaw();
+        await writeHistoryRaw(history.filter((x) => x.id !== itemId));
+      });
+      broadcast({ type: "state-updated" });
+      return handleDownloadRequest(resolved.url, { sourcePageUrl, isRetry });
+    }
+
     const reason =
-      "Streaming/blob videos (e.g. YouTube, TikTok, or DRM players) can't be downloaded directly — only direct media files are supported.";
+      pinCtx.kind === "feed"
+        ? "Open this Pinterest Pin in its own page (pinterest.com/pin/...) and right-click the video again — Pinterest doesn't expose direct MP4 links on the feed."
+        : "Streaming/blob videos (e.g. YouTube, TikTok, or DRM players) can't be downloaded directly — only direct media files are supported.";
     await addHistoryItem({
       id: itemId,
       downloadId: null,
       filename: "stream-video",
       subfolder,
       url: srcUrl,
+      fullUrl: "",
       downloadUrl: "",
       sourcePageUrl,
       isDataUrl: false,
@@ -1919,7 +2209,7 @@ api.alarms.onAlarm.addListener((alarm) => {
 function handleContextMenuClick(info, tab) {
   const sourcePageUrl = info.pageUrl || tab?.url || "";
   if (info.menuItemId === S.MENU_ID && info.srcUrl) {
-    return handleDownloadRequest(info.srcUrl, { sourcePageUrl });
+    return handleDownloadRequest(info.srcUrl, { sourcePageUrl, linkUrl: info.linkUrl || "" });
   }
   if (info.menuItemId === S.MENU_LINK_ID && info.linkUrl) {
     return handleDownloadRequest(info.linkUrl, { sourcePageUrl });

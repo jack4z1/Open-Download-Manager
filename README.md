@@ -27,7 +27,8 @@ Files save as standard **single-stream downloads** into your browser's default D
 ### Allowed Formats
 - **Images & GIF:** `JPG`, `JPEG`, `PNG`, `WEBP`, `BMP`, `AVIF`, `GIF`
 - **Videos:** `MP4`, `WEBM`, `MOV`, `MKV`, `AVI`, `M4V`, `OGV`
-- **Not allowed:** `SVG`, `blob:` streams, DRM-protected videos, and non-base64 `data:` URLs.
+- **Not allowed:** `SVG`, generic `blob:` streams, DRM-protected videos, and non-base64 `data:` URLs.
+- **Pinterest videos:** Because Pinterest's web player uses `blob:`/HLS streams, right-clicking a video on a **Pinterest Pin page** (`pinterest.com/pin/...` or `pin.it/...`) looks up that Pin's official direct `https://*.pinimg.com/videos/...mp4` link and runs it through all the exact same safety checks. (On the home feed, open the Pin in its own tab first.) All other `blob:`/DRM sites remain blocked.
 
 ---
 
