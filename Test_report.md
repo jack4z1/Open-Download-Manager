@@ -68,3 +68,26 @@
 | Non-Pinterest `blob:` still blocked; Pinterest feed guidance | **PASS** | YouTube `blob:` stayed blocked with generic message; Pinterest home feed showed `"Open this Pinterest Pin in its own page (pinterest.com/pin/...)..."`. |
 | End-to-end `blob:` → direct MP4 saved in `Videos/` | **PASS** | Chrome 159 saved `pin-test/Videos/sample.mp4` (`exists=True`) after running all safety checks *(with `resolvePinterestVideoUrl` stubbed to return local `/sample.mp4` — live Pinterest Pin page HTML fetch was not executed offline)*. |
 | Cancel signal aborts lookup cleanly | **PASS** | Pre-aborted `AbortSignal` returned `{ ok: false, canceled: true }`. |
+
+---
+
+## v1.2.0 Native Messaging Host (`tests/run_native_host_tests.py`) — 11/11 Passed
+
+| Test | Status | Evidence |
+|---|---|---|
+| `sanitize_subfolder` (hidden Unicode, traversal, Windows reserved) | **PASS** | `'\u200Bmy\u202Edir\uFEFF/../../CON/sub:dir'` → `'mydir/_CON/sub_dir'`. |
+| `parse_progress_line` (`total_bytes_estimate` fallback) | **PASS** | `{'percent': 45.2, 'bytesReceived': 1024, 'totalBytes': 2048, 'speedBps': 512}`. |
+| `is_safe_media_path` rejects outside Downloads | **PASS** | `C:\Windows\System32\cmd.exe` rejected. |
+| Native host `ping` reports `yt-dlp` + `ffmpeg` ready | **PASS** | `available=True`, `ffmpegAvailable=True`, `yt-dlp 2026.12.12`. |
+| Security rejections (`bad task ID`, `file://`, flag injection `--exec`, unknown action, `reveal` outside Downloads) | **PASS** | All 5 returned `event: "error"`. |
+| Real `yt-dlp` download over stdio into Downloads subfolder | **PASS** | `events=['started', 'complete']`, saved `sample [sample].mp4` (`exists=True`). *(Fixed real Windows pipe deadlock by passing `stdin=subprocess.DEVNULL, bufsize=1, close_fds=True` to `yt-dlp` and `explorer.exe`.)* |
+| Clean EOF shutdown (no hung/orphan process) | **PASS** | `returncode=0`. |
+
+**v1.2.0 Post-Update Regressions:**
+- **Chrome 159 (`tests/run_chrome_tests.py`):** **23/23 passed** (live UI confirmed **`Connected · yt-dlp + ffmpeg ready`**, `overflowX=False`, `tinyTextCount=0`, `exceptions=0`).
+- **Stage 1 (`tests/run_stage1_tests.py`):** **12/12 passed**.
+- **Stage 2 (`tests/run_stage2_tests.py`):** **8/8 passed**.
+- **Pinterest (`tests/run_pinterest_tests.py`):** **5/5 passed**.
+- **Firefox 162 (`tests/run_firefox_tests.py`):** **5/5 passed**.
+- **Mozilla `addons-linter`:** `errors 0`, `notices 0`, `warnings 3` (expected cross-browser/min-version warnings).
+- **Live public site test note:** `yt-dlp` downloads from live third-party sites (YouTube, Pinterest HLS, TikTok, Instagram, etc.) were not executed in the automated localhost suite; test one live video URL after reloading Chrome.

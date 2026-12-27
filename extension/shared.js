@@ -5,6 +5,9 @@
   const MENU_TITLE = 'Download with "Open Download Manager"';
   const MENU_LINK_ID = "odm-download-media-link";
   const MENU_LINK_TITLE = 'Download linked media with "Open Download Manager"';
+  const MENU_PAGE_ID = "odm-download-page-video";
+  const MENU_PAGE_TITLE = 'Download page video with "Open Download Manager"';
+  const NATIVE_HOST_NAME = "com.open_download_manager.host";
   const ALARM_TIF = "odm-refresh-tif";
   const ALARM_QUEUE = "odm-queue-housekeeping";
 
@@ -260,6 +263,9 @@
     MENU_TITLE,
     MENU_LINK_ID,
     MENU_LINK_TITLE,
+    MENU_PAGE_ID,
+    MENU_PAGE_TITLE,
+    NATIVE_HOST_NAME,
     LINK_TARGET_URL_PATTERNS,
     ALARM_TIF,
     ALARM_QUEUE,

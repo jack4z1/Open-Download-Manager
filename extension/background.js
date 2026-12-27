@@ -28,9 +28,249 @@ let progressPollTimer = null;
 
 const preflightControllers = new Map(); // itemId -> AbortController
 const activeScans = new Set(); // itemId currently running pre-scan
+const activeStreams = new Set(); // itemId currently downloading via native yt-dlp host
+const streamLiveProgress = new Map(); // itemId -> { bytesReceived, totalBytes, speedBps, percent }
 const canceledItems = new Set(); // itemId canceled before/during start
 const pendingDataUrls = new Map(); // itemId -> raw data: URL (in-memory only!)
 const firefoxObjectUrls = new Map(); // downloadId -> { url, itemId }
+
+let nativePort = null;
+let nativePortReady = null;
+const pendingPings = [];
+
+// ---------- Native Messaging Bridge (optional local yt-dlp + ffmpeg helper) ----------
+
+function connectNativePort() {
+  if (nativePort) return nativePort;
+  if (!api.runtime?.connectNative) return null;
+  try {
+    const port = api.runtime.connectNative(S.NATIVE_HOST_NAME);
+    port.onMessage.addListener((msg) => {
+      handleNativeEvent(msg).catch(() => {});
+    });
+    port.onDisconnect.addListener(() => {
+      const errMsg = api.runtime?.lastError?.message || "Local stream engine disconnected.";
+      nativePort = null;
+      nativePortReady = null;
+      while (pendingPings.length > 0) {
+        pendingPings.shift().resolve({ available: false, error: errMsg });
+      }
+      if (activeStreams.size > 0) {
+        const dropped = Array.from(activeStreams);
+        activeStreams.clear();
+        for (const id of dropped) streamLiveProgress.delete(id);
+        withLock(async () => {
+          const history = await readHistoryRaw();
+          let changed = false;
+          for (let i = 0; i < history.length; i++) {
+            if (!dropped.includes(history[i].id) || !S.isOpenStatus(history[i].status)) continue;
+            history[i] = {
+              ...history[i],
+              status: "interrupted",
+              reason: "Local stream engine disconnected. Use Retry to try again.",
+              speedBps: 0,
+              updatedAt: Date.now()
+            };
+            changed = true;
+          }
+          if (changed) await writeHistoryRaw(history);
+        }).then(() => broadcast({ type: "state-updated" }));
+      }
+    });
+    nativePort = port;
+    return port;
+  } catch {
+    return null;
+  }
+}
+
+function pingNativeHost(timeoutMs = 2500) {
+  const port = connectNativePort();
+  if (!port) {
+    return Promise.resolve({ available: false, error: "Native Messaging unavailable." });
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      const idx = pendingPings.findIndex((p) => p.resolve === done);
+      if (idx !== -1) pendingPings.splice(idx, 1);
+      resolve({ available: false, error: "Local stream engine did not respond." });
+    }, timeoutMs);
+    function done(result) {
+      clearTimeout(timer);
+      resolve(result);
+    }
+    pendingPings.push({ resolve: done });
+    try {
+      port.postMessage({ action: "ping" });
+    } catch (err) {
+      const idx = pendingPings.findIndex((p) => p.resolve === done);
+      if (idx !== -1) pendingPings.splice(idx, 1);
+      clearTimeout(timer);
+      resolve({ available: false, error: String(err?.message || err) });
+    }
+  });
+}
+
+async function handleNativeEvent(msg) {
+  if (!msg || typeof msg !== "object") return;
+  if (msg.event === "pong") {
+    nativePortReady = msg;
+    while (pendingPings.length > 0) pendingPings.shift().resolve(msg);
+    return;
+  }
+  const itemId = msg.id;
+  if (!itemId) return;
+
+  if (msg.event === "started") {
+    await updateHistoryItem((x) => x.id === itemId, {
+      status: "downloading",
+      reason: msg.hasFfmpeg ? "Downloading stream (yt-dlp + ffmpeg)..." : "Downloading stream (yt-dlp)..."
+    }, (cur) => cur.status !== "canceled");
+    broadcast({ type: "state-updated" });
+    return;
+  }
+
+  if (msg.event === "progress") {
+    streamLiveProgress.set(itemId, {
+      bytesReceived: msg.bytesReceived || 0,
+      totalBytes: msg.totalBytes || -1,
+      speedBps: msg.speedBps || 0,
+      percent: Number.isFinite(msg.percent) ? msg.percent : 0
+    });
+    return;
+  }
+
+  // Terminal events clean up tracking maps cleanly (zero leaks)
+  activeStreams.delete(itemId);
+  streamLiveProgress.delete(itemId);
+  canceledItems.delete(itemId);
+
+  if (msg.event === "complete") {
+    const ext = (msg.ext || "mp4").toLowerCase();
+    await updateHistoryItem((x) => x.id === itemId, {
+      filename: msg.filename || `video.${ext}`,
+      savedPath: msg.savedPath || "",
+      format: ext.toUpperCase(),
+      category: S.ALLOWED_EXTS[ext] || "video",
+      status: "complete",
+      reason: "",
+      totalBytes: msg.totalBytes || 0,
+      bytesReceived: msg.totalBytes || 0,
+      speedBps: 0
+    });
+    await setBadge("✓", "#16a34a", 4000);
+    broadcast({ type: "state-updated" });
+    return;
+  }
+
+  if (msg.event === "canceled") {
+    await updateHistoryItem((x) => x.id === itemId, {
+      status: "canceled",
+      reason: "Canceled by user.",
+      speedBps: 0
+    });
+    broadcast({ type: "state-updated" });
+    return;
+  }
+
+  if (msg.event === "blocked") {
+    const reason = msg.error || "Blocked: disallowed output file type.";
+    await updateHistoryItem((x) => x.id === itemId, { status: "blocked", reason, speedBps: 0 });
+    await setBadge("!", "#dc2626");
+    await notify("Stream Blocked", reason, true);
+    broadcast({ type: "state-updated" });
+    return;
+  }
+
+  if (msg.event === "error") {
+    const reason = msg.error || "Stream download failed.";
+    await updateHistoryItem((x) => x.id === itemId, { status: "interrupted", reason, speedBps: 0 });
+    await setBadge("!", "#dc2626");
+    await notify("Stream Failed", reason, true);
+    broadcast({ type: "state-updated" });
+  }
+}
+
+async function startStreamDownload(pageUrl, { sourcePageUrl = "", isRetry = false } = {}) {
+  let parsed;
+  try {
+    parsed = new URL(pageUrl);
+  } catch {
+    return { ok: false, error: "Invalid page URL." };
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { ok: false, error: "Open a regular http/https webpage with a video to download." };
+  }
+
+  const settings = await getSettings();
+  if (settings.skipDuplicates && !isRetry) {
+    const history = await getHistory();
+    const existing = history.find((x) => x.isStream && (x.fullUrl || x.url) === pageUrl && S.isOpenStatus(x.status));
+    if (existing) {
+      broadcast({ type: "state-updated", focusId: existing.id, toast: "Already downloading this stream." });
+      return { ok: true, duplicate: true, id: existing.id };
+    }
+  }
+
+  const blockedHost = await isDomainBlocked(parsed.hostname);
+  const baseSubfolder = sanitizeSubfolder(settings.subfolder);
+  const targetSubfolder = resolveTargetSubfolder(baseSubfolder, "video", settings.perTypeSubfolders);
+  const itemId = makeItemId();
+
+  if (blockedHost) {
+    const reason = `Blocked: domain matched HaGeZi Threat Intelligence Feed (${blockedHost}).`;
+    await addHistoryItem({
+      id: itemId, downloadId: null, filename: parsed.hostname, subfolder: targetSubfolder,
+      url: pageUrl, fullUrl: pageUrl, downloadUrl: "", sourcePageUrl,
+      isDataUrl: false, isStream: true, format: "STREAM", category: "video",
+      status: "blocked", reason, createdAt: Date.now()
+    });
+    await setBadge("!", "#dc2626");
+    await notify("Download Blocked", reason, true);
+    broadcast({ type: "state-updated" });
+    return { ok: false, id: itemId, error: reason };
+  }
+
+  const hostStatus = await pingNativeHost();
+  if (!hostStatus.available) {
+    const reason = "Streaming video needs the local helper (yt-dlp + ffmpeg). Run native-host\\install.ps1, then reload the extension.";
+    await addHistoryItem({
+      id: itemId, downloadId: null, filename: parsed.hostname, subfolder: targetSubfolder,
+      url: pageUrl, fullUrl: pageUrl, downloadUrl: "", sourcePageUrl,
+      isDataUrl: false, isStream: true, format: "STREAM", category: "video",
+      status: "blocked", reason, createdAt: Date.now()
+    });
+    await setBadge("!", "#dc2626");
+    broadcast({ type: "state-updated" });
+    return { ok: false, id: itemId, error: reason };
+  }
+
+  activeStreams.add(itemId);
+  await addHistoryItem({
+    id: itemId, downloadId: null, filename: `Video from ${parsed.hostname}`, subfolder: targetSubfolder,
+    url: pageUrl, fullUrl: pageUrl, downloadUrl: "", sourcePageUrl,
+    isDataUrl: false, isStream: true, format: "MP4", category: "video",
+    status: "downloading", reason: "Starting local stream engine...", createdAt: Date.now(), cancelRequested: false
+  });
+  await setBadge("↓", "#2563eb");
+  broadcast({ type: "state-updated" });
+
+  try {
+    connectNativePort().postMessage({
+      action: "download",
+      id: itemId,
+      url: pageUrl,
+      subfolder: targetSubfolder
+    });
+    return { ok: true, id: itemId, stream: true };
+  } catch (err) {
+    activeStreams.delete(itemId);
+    const reason = `Could not contact local stream engine: ${String(err?.message || err)}`;
+    await updateHistoryItem((x) => x.id === itemId, { status: "interrupted", reason });
+    broadcast({ type: "state-updated" });
+    return { ok: false, id: itemId, error: reason };
+  }
+}
 
 class PreflightCanceledError extends Error {
   constructor() {
@@ -829,6 +1069,17 @@ async function reconcileStaleTasks() {
 
     for (let i = 0; i < history.length; i++) {
       const item = history[i];
+      if (item.isStream && item.status === "downloading" && !activeStreams.has(item.id)) {
+        history[i] = {
+          ...item,
+          status: "interrupted",
+          reason: "Stream interrupted (background process restarted). Use Retry to try again.",
+          speedBps: 0,
+          updatedAt: now
+        };
+        changed = true;
+        continue;
+      }
       if (item.status !== "scanning") continue;
       const inFlight = activeScans.has(item.id);
       const age = now - (item.createdAt || 0);
@@ -1794,7 +2045,23 @@ async function handleDownloadRequest(srcUrl, { sourcePageUrl = "", linkUrl = "",
       }
 
       if (!resolved.ok) {
-        await failItem(itemId, "pinterest-video", resolved.reason);
+        // Fallback: HLS-only Pinterest pin -> try local yt-dlp + ffmpeg engine if installed
+        await withLock(async () => {
+          const history = await readHistoryRaw();
+          await writeHistoryRaw(history.filter((x) => x.id !== itemId));
+        });
+        const hostCheck = await pingNativeHost(1500);
+        if (hostCheck.available) {
+          return startStreamDownload(pinCtx.url, { sourcePageUrl, isRetry });
+        }
+        await addHistoryItem({
+          id: itemId, downloadId: null, filename: "pinterest-video", subfolder,
+          url: pinCtx.url, fullUrl: pinCtx.url, downloadUrl: "", sourcePageUrl,
+          isDataUrl: false, isStream: true, format: "STREAM", category: "video",
+          status: "blocked", reason: `${resolved.reason} Run native-host\\install.ps1 to enable HLS streaming downloads.`,
+          createdAt: Date.now()
+        });
+        broadcast({ type: "state-updated" });
         return { ok: false, id: itemId, error: resolved.reason };
       }
 
@@ -1807,10 +2074,18 @@ async function handleDownloadRequest(srcUrl, { sourcePageUrl = "", linkUrl = "",
       return handleDownloadRequest(resolved.url, { sourcePageUrl, isRetry });
     }
 
+    // Non-Pinterest blob: video -> hand off to local yt-dlp + ffmpeg engine if installed
+    if (srcUrl.startsWith("blob:") && sourcePageUrl && /^https?:/i.test(sourcePageUrl)) {
+      const hostCheck = await pingNativeHost(1500);
+      if (hostCheck.available) {
+        return startStreamDownload(sourcePageUrl, { sourcePageUrl, isRetry });
+      }
+    }
+
     const reason =
       pinCtx.kind === "feed"
         ? "Open this Pinterest Pin in its own page (pinterest.com/pin/...) and right-click the video again — Pinterest doesn't expose direct MP4 links on the feed."
-        : "Streaming/blob videos (e.g. YouTube, TikTok, or DRM players) can't be downloaded directly — only direct media files are supported.";
+        : "Streaming/blob videos need the local helper (yt-dlp + ffmpeg). Run native-host\\install.ps1 and reload the extension to download them.";
     await addHistoryItem({
       id: itemId,
       downloadId: null,
@@ -2072,6 +2347,12 @@ async function cancelItem({ itemId, downloadId }) {
   if (controller) controller.abort();
   pendingDataUrls.delete(item.id);
 
+  if (item.isStream && activeStreams.has(item.id) && nativePort) {
+    try { nativePort.postMessage({ action: "cancel", id: item.id }); } catch {}
+    activeStreams.delete(item.id);
+    streamLiveProgress.delete(item.id);
+  }
+
   await updateHistoryItem((x) => x.id === item.id, {
     cancelRequested: true,
     status: "canceled",
@@ -2138,11 +2419,18 @@ async function registerContextMenu() {
     contexts: ["link"],
     targetUrlPatterns: S.LINK_TARGET_URL_PATTERNS
   };
+  const pageProps = {
+    id: S.MENU_PAGE_ID,
+    title: S.MENU_PAGE_TITLE,
+    contexts: ["page"],
+    documentUrlPatterns: ["http://*/*", "https://*/*"]
+  };
 
   if (isFirefox) {
     await api.contextMenus.removeAll().catch(() => {});
     try { api.contextMenus.create(mediaProps); } catch {}
     try { api.contextMenus.create(linkProps); } catch {}
+    try { api.contextMenus.create(pageProps); } catch {}
     return;
   }
 
@@ -2152,7 +2440,10 @@ async function registerContextMenu() {
         void chrome.runtime.lastError;
         chrome.contextMenus.create(linkProps, () => {
           void chrome.runtime.lastError;
-          resolve();
+          chrome.contextMenus.create(pageProps, () => {
+            void chrome.runtime.lastError;
+            resolve();
+          });
         });
       });
     });
@@ -2169,7 +2460,6 @@ function setupAlarms() {
 }
 
 async function initExtension(checkBlocklist = false) {
-  await ICONS.setToolbarIcon(api, "#2563eb", "download");
   await registerContextMenu();
   await pruneBloatedHistoryUrls();
   await rebuildDownloadMapOnStartup();
@@ -2214,6 +2504,9 @@ function handleContextMenuClick(info, tab) {
   if (info.menuItemId === S.MENU_LINK_ID && info.linkUrl) {
     return handleDownloadRequest(info.linkUrl, { sourcePageUrl });
   }
+  if (info.menuItemId === S.MENU_PAGE_ID && sourcePageUrl) {
+    return startStreamDownload(sourcePageUrl, { sourcePageUrl });
+  }
   return null;
 }
 
@@ -2235,12 +2528,39 @@ async function handleMessage(msg) {
     case "getState": {
       await reconcileStaleTasks();
       const live = await reconcileActiveDownloads();
+      for (const [streamId, info] of streamLiveProgress.entries()) {
+        live[streamId] = info;
+      }
       const [settings, history, tifMeta] = await Promise.all([
         getSettings(),
         getHistory(),
         getTifMeta()
       ]);
-      return { ok: true, settings, history, tifMeta, live };
+      return { ok: true, settings, history, tifMeta, live, nativeHost: nativePortReady };
+    }
+
+    case "checkNativeHost": {
+      const status = await pingNativeHost();
+      return { ok: true, status };
+    }
+
+    case "downloadPageVideo": {
+      const tabUrl = msg.url || "";
+      if (!tabUrl) return { ok: false, error: "No active page URL." };
+      return startStreamDownload(tabUrl, { sourcePageUrl: tabUrl });
+    }
+
+    case "revealFile": {
+      const item = await getHistoryItem(msg.itemId);
+      if (!item || !item.savedPath) return { ok: false, error: "Saved file path not found." };
+      const port = connectNativePort();
+      if (!port) return { ok: false, error: "Local stream engine is not connected." };
+      try {
+        port.postMessage({ action: "reveal", path: item.savedPath });
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: String(err?.message || err) };
+      }
     }
 
     case "clearBadge":
@@ -2292,10 +2612,9 @@ async function handleMessage(msg) {
         };
       }
       const retryUrl = item.fullUrl || item.downloadUrl || item.url;
-      const res = await handleDownloadRequest(retryUrl, {
-        sourcePageUrl: item.sourcePageUrl || "",
-        isRetry: true
-      });
+      const res = item.isStream
+        ? await startStreamDownload(retryUrl, { sourcePageUrl: item.sourcePageUrl || "", isRetry: true })
+        : await handleDownloadRequest(retryUrl, { sourcePageUrl: item.sourcePageUrl || "", isRetry: true });
       if (res?.id && res.id !== item.id) {
         await withLock(async () => {
           const history = await readHistoryRaw();

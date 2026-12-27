@@ -52,7 +52,7 @@ html {
 }
 
 body {
-  width: 400px;
+  width: 428px;
   min-height: 520px;
   max-height: 590px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -122,23 +122,36 @@ body[data-mode="dashboard"] .header {
   min-width: 0;
 }
 
-#logo {
+.logo {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
   flex-shrink: 0;
+  object-fit: contain;
 }
 
-body[data-mode="dashboard"] #logo {
+body[data-mode="dashboard"] .logo {
   width: 44px;
   height: 44px;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn.small {
+  padding: 5px 9px;
+  font-size: 11.5px;
+}
+
 h1 {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 body[data-mode="dashboard"] h1 {

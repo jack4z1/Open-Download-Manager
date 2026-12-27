@@ -2,9 +2,7 @@
   "use strict";
 
   function createCanvas(size) {
-    if (typeof OffscreenCanvas !== "undefined") {
-      return new OffscreenCanvas(size, size);
-    }
+    if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(size, size);
     if (typeof document !== "undefined") {
       const c = document.createElement("canvas");
       c.width = size;
@@ -14,7 +12,8 @@
     return null;
   }
 
-  function drawIconCanvas(size = 64, bg = "#2563eb", mode = "download") {
+  // Draws the Open Download Manager mark (open ring + downward arrow) in code.
+  function drawIconCanvas(size = 64, color = "#0052ff", mode = "download") {
     const canvas = createCanvas(size);
     if (!canvas) return null;
     const ctx = canvas.getContext("2d");
@@ -22,67 +21,54 @@
 
     const s = size / 64;
     ctx.scale(s, s);
+    ctx.strokeStyle = color;
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "miter";
 
-    const r = 14;
-    ctx.fillStyle = bg;
+    // Open circular ring with a clean gap at the top for the arrow stem
+    ctx.lineWidth = 6.2;
     ctx.beginPath();
-    ctx.moveTo(r, 0);
-    ctx.arcTo(64, 0, 64, 64, r);
-    ctx.arcTo(64, 64, 0, 64, r);
-    ctx.arcTo(0, 64, 0, 0, r);
-    ctx.arcTo(0, 0, 64, 0, r);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 6;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
+    ctx.arc(32, 34, 21.5, -Math.PI / 2 + 0.44, Math.PI * 1.5 - 0.44);
+    ctx.stroke();
 
     if (mode === "blocked") {
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 5.5;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(20, 20);
-      ctx.lineTo(44, 44);
-      ctx.moveTo(44, 20);
-      ctx.lineTo(20, 44);
+      ctx.moveTo(23, 25);
+      ctx.lineTo(41, 43);
+      ctx.moveTo(41, 25);
+      ctx.lineTo(23, 43);
       ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(32, 14);
-      ctx.lineTo(32, 39);
-      ctx.moveTo(21, 29);
-      ctx.lineTo(32, 40);
-      ctx.lineTo(43, 29);
-      ctx.moveTo(16, 48);
-      ctx.lineTo(48, 48);
-      ctx.stroke();
+      return { canvas, ctx, size };
     }
+
+    // Center arrow stem + sharp chevron head matching the logo image
+    ctx.fillStyle = color;
+    ctx.fillRect(28.9, 10, 6.2, 23);
+    ctx.beginPath();
+    ctx.moveTo(19, 30.5);
+    ctx.lineTo(23.5, 26.2);
+    ctx.lineTo(32, 34.7);
+    ctx.lineTo(40.5, 26.2);
+    ctx.lineTo(45, 30.5);
+    ctx.lineTo(32, 43.5);
+    ctx.closePath();
+    ctx.fill();
 
     return { canvas, ctx, size };
   }
 
-  async function createIconDataUrl(bg = "#2563eb", mode = "download") {
-    const drawn = drawIconCanvas(64, bg, mode);
+  async function createIconDataUrl(color = "#0052ff", mode = "download") {
+    const drawn = drawIconCanvas(64, color, mode);
     if (!drawn || typeof drawn.canvas.convertToBlob !== "function") return "";
     const blob = await drawn.canvas.convertToBlob({ type: "image/png" });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = "";
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
     return `data:image/png;base64,${btoa(binary)}`;
   }
 
-  async function setToolbarIcon(api, bg = "#2563eb", mode = "download") {
-    try {
-      const drawn = drawIconCanvas(64, bg, mode);
-      if (!drawn) return;
-      const imageData = drawn.ctx.getImageData(0, 0, drawn.size, drawn.size);
-      await api.action.setIcon({ imageData });
-    } catch {
-      // Ignore if browser rejects dynamic canvas icons
-    }
-  }
-
-  root.ODMIcons = { drawIconCanvas, createIconDataUrl, setToolbarIcon };
+  root.ODMIcons = { drawIconCanvas, createIconDataUrl };
 })(globalThis);

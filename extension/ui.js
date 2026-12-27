@@ -3,7 +3,6 @@
 
   const api = globalThis.browser ?? globalThis.chrome;
   const S = globalThis.ODMShared;
-  const ICONS = globalThis.ODMIcons;
   const $ = (id) => document.getElementById(id);
   const IS_DASHBOARD = document.body.dataset.mode === "dashboard";
 
@@ -29,16 +28,26 @@
   let lastState = null;
   const speedSamples = new Map();
 
-  // Draw logo strictly in code (zero image files)
-  const logoCanvas = $("logo");
-  if (logoCanvas) {
-    const drawn = ICONS.drawIconCanvas(logoCanvas.width || 64, "#2563eb", "download");
-    const ctx = logoCanvas.getContext("2d");
-    if (drawn && ctx) ctx.drawImage(drawn.canvas, 0, 0, logoCanvas.width, logoCanvas.height);
-  }
-
   function send(msg) {
     return api.runtime.sendMessage(msg);
+  }
+
+  function renderNativeStatus(status) {
+    const el = $("nativeStatus");
+    if (!el) return;
+    if (!status) {
+      el.textContent = "Click Check to verify local helper.";
+      el.className = "hint";
+      return;
+    }
+    if (status.available) {
+      const ff = status.ffmpegAvailable ? "yt-dlp + ffmpeg ready" : "yt-dlp ready (ffmpeg missing)";
+      el.textContent = `Connected · ${ff}`;
+      el.className = "hint ok";
+    } else {
+      el.textContent = "Not installed — run native-host\\install.ps1 for YouTube & HLS streams.";
+      el.className = "hint warn";
+    }
   }
 
   function showToast(text) {
@@ -171,7 +180,7 @@
     }
 
     if (item.status === "downloading" || item.status === "checking_browser") {
-      if (item.downloadId != null) {
+      if (item.downloadId != null && !item.isStream) {
         actions.appendChild(
           makeButton("Pause", async () => {
             await send({ type: "pause", downloadId: item.downloadId });
@@ -210,6 +219,13 @@
       actions.appendChild(
         makeButton("Show in folder", async () => {
           await send({ type: "show", downloadId: item.downloadId });
+        })
+      );
+    } else if (item.status === "complete" && item.isStream && item.savedPath) {
+      actions.appendChild(
+        makeButton("Show in folder", async () => {
+          const res = await send({ type: "revealFile", itemId: item.id });
+          if (res && !res.ok && res.error) showToast(res.error);
         })
       );
     }
@@ -295,7 +311,10 @@
     top.append(name, badge);
     card.appendChild(top);
 
-    const liveInfo = item.downloadId != null ? live[item.downloadId] : null;
+    const liveInfo =
+      item.downloadId != null
+        ? live[item.downloadId]
+        : (item.isStream ? live[item.id] : null);
     const meta = document.createElement("div");
     meta.className = "item-meta";
 
@@ -310,7 +329,9 @@
           : formatBytes(liveInfo.bytesReceived);
       const speed =
         item.status === "downloading" || item.status === "checking_browser"
-          ? computeSpeed(item.downloadId, liveInfo.bytesReceived)
+          ? (item.isStream && liveInfo.speedBps > 0
+              ? `${formatBytes(liveInfo.speedBps)}/s`
+              : computeSpeed(item.downloadId || item.id, liveInfo.bytesReceived))
           : "";
       rightMeta.textContent = speed ? `${sizeStr} • ${speed}` : sizeStr;
     } else if (item.status === "complete" && item.totalBytes > 0) {
@@ -327,10 +348,12 @@
       track.className = "progress-track";
       const fill = document.createElement("div");
       fill.className = "progress-fill";
-      const pct =
-        liveInfo && liveInfo.totalBytes > 0
-          ? Math.min(100, Math.round((liveInfo.bytesReceived / liveInfo.totalBytes) * 100))
-          : 15;
+      let pct = 15;
+      if (liveInfo && Number.isFinite(liveInfo.percent) && liveInfo.percent > 0) {
+        pct = Math.min(100, Math.round(liveInfo.percent));
+      } else if (liveInfo && liveInfo.totalBytes > 0) {
+        pct = Math.min(100, Math.round((liveInfo.bytesReceived / liveInfo.totalBytes) * 100));
+      }
       fill.style.width = `${pct}%`;
       track.appendChild(fill);
       card.appendChild(track);
@@ -422,6 +445,7 @@
     }
 
     renderTifMeta(res.tifMeta);
+    renderNativeStatus(res.nativeHost);
     renderStats(res.history);
     renderList(res.history, res.live || {}, event?.focusId);
     if (event?.toast) showToast(event.toast);
@@ -553,6 +577,40 @@
     });
   }
 
+  const pageVideoBtn = $("pageVideoBtn");
+  if (pageVideoBtn) {
+    pageVideoBtn.addEventListener("click", async () => {
+      try {
+        const tabs = await api.tabs.query({ active: true, currentWindow: true });
+        const tabUrl = tabs?.[0]?.url || "";
+        if (!/^https?:/i.test(tabUrl)) {
+          showToast("Open a webpage with a video first.");
+          return;
+        }
+        const res = await send({ type: "downloadPageVideo", url: tabUrl });
+        if (res && !res.ok && res.error) showToast(res.error);
+        else if (res?.duplicate) showToast("Already downloading this stream.");
+        else showToast("Starting stream download...");
+        await refresh();
+      } catch {
+        showToast("Could not read active tab URL.");
+      }
+    });
+  }
+
+  const recheckNativeBtn = $("recheckNativeBtn");
+  if (recheckNativeBtn) {
+    recheckNativeBtn.addEventListener("click", async () => {
+      recheckNativeBtn.disabled = true;
+      try {
+        const res = await send({ type: "checkNativeHost" });
+        if (res?.ok) renderNativeStatus(res.status);
+      } finally {
+        recheckNativeBtn.disabled = false;
+      }
+    });
+  }
+
   if (IS_DASHBOARD) {
     $("queueSearch").addEventListener("input", (e) => {
       searchQuery = e.target.value.trim();
@@ -576,5 +634,6 @@
   });
 
   send({ type: "clearBadge" }).catch(() => {});
+  send({ type: "checkNativeHost" }).then((r) => r?.ok && renderNativeStatus(r.status)).catch(() => {});
   refresh();
 })();

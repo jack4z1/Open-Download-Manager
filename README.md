@@ -1,18 +1,17 @@
 # Open Download Manager
 
-A single **Manifest V3** browser extension for **Chrome 121+, Edge, Brave, Opera, Vivaldi, and Firefox 121+** — no desktop app, no external libraries, no image files (all icons are drawn in code).
+A **Manifest V3** browser extension for **Chrome 121+, Edge, Brave, Opera, Vivaldi, and Firefox 121+** — saves images, GIFs, direct videos, and (with the optional local helper) **non-DRM streaming videos** from YouTube, Pinterest HLS, Reddit, X/Twitter, Instagram, TikTok, Vimeo, and more.
 
-Merged from Version A (base) and Version B, bringing in:
-- **Download concurrency limit** (1–6 simultaneous downloads, default 3) with a waiting queue
-- **Startup & wake recovery** for interrupted scans, downloads, and threat-list updates
-- **Retry** button on interrupted, canceled, or blocked items *(inline `data:` URLs excluded because full payloads are never saved in history)*
-- **`Content-Disposition` filename handling** (RFC 5987 `filename*=` and quoted `filename=`, checked *before* sanitizing)
-- **Duplicate skipping** toggle (default ON — avoids queuing the same active URL twice)
-- **Inline `data:` URL size cap** (12 MB decoded / 15 MB encoded, base64-only)
-- **Full dashboard** (`dashboard.html`, accessible from the popup's **Dashboard** button or extension Options) with search, sort, filters, stats, and settings
-- **Threat-list warning banner** (non-blocking, with **Update** button) when the list is empty or more than 3 days old
-- **Per-type subfolders** (optional setting, OFF by default) sorting files into `Images/`, `GIFs/`, or `Videos/` under your chosen subfolder using the detected file type
-- **Right-click on media links** via a separate context menu item (`Download linked media with "Open Download Manager"`) limited by `targetUrlPatterns` to allowed media extensions — leaving the image/video item unchanged so endpoints like `/image.php` and `/render.jsp` keep working
+100% free, open-source, private, zero ads, zero tracking, zero API keys, and zero external JS libraries.
+
+## Features
+- **Direct media downloads:** JPG, JPEG, PNG, WEBP, BMP, AVIF, GIF, MP4, WEBM, MOV, MKV, AVI, M4V, OGV (no SVG).
+- **Streaming video engine (optional, local on your PC):** connects to `native-host/odm_host.py` running official **`yt-dlp` + `ffmpeg`** over Chrome/Firefox Native Messaging. Works with right-click on streaming videos, **"Download page video with Open Download Manager"** on any page, or the **Page video** button in the popup. *(DRM-protected streams like Netflix, Disney+, or Prime Video are not supported.)*
+- **Pinterest direct MP4 fast-path:** on Pinterest Pin pages, checks for a direct `https://*.pinimg.com/videos/...mp4` link first; falls back to the local `yt-dlp` + `ffmpeg` helper for HLS-only pins.
+- **Queue & full dashboard (`dashboard.html`):** download limit (1–6), progress, speed, status, pause/resume, cancel (including during checks), retry, duplicate skipping, show in folder, search, sort, filters, and startup recovery.
+- **Optional per-type subfolders** (`Images/`, `GIFs/`, `Videos/`) under your chosen subfolder inside `Downloads/` without changing your browser's own download folder.
+- **Right-click on media links** via a separate context menu item (`targetUrlPatterns` limited to allowed media extensions so endpoints like `/image.php` and `/render.jsp` keep their menu item).
+- **Threat-list warning banner** when the HaGeZi TIF Mini list is empty or more than 3 days old.
 
 ---
 
@@ -73,6 +72,19 @@ Files save as standard **single-stream downloads** into your browser's default D
 
 ---
 
+## Enable Streaming Videos (Optional Local Helper)
+
+1. Install **`yt-dlp`** and **`ffmpeg`** (already installed via `winget` on this setup, or run: `winget install yt-dlp.yt-dlp`).
+2. Run PowerShell in `native-host\`:
+   ```powershell
+   .\install.ps1 -ExtensionId YOUR_CHROME_EXTENSION_ID
+   ```
+   *(Replace `YOUR_CHROME_EXTENSION_ID` with the 32-letter ID shown on `chrome://extensions`.)*
+3. Reload **Open Download Manager** in `chrome://extensions`. The **Protection** tab should show **`Connected · yt-dlp + ffmpeg ready`**.
+4. To remove the helper later, run `.\native-host\uninstall.ps1`.
+
+> **Safety guarantees in the local helper:** Strict `http`/`https` URL checks, `--` argument separator, `shell=False`, `--no-config`, `--no-exec`, `--no-cookies-from-browser`, `--no-playlist`, `--max-filesize 2G`, subfolder path-traversal blocking (`is_relative_to(Downloads)`), post-download allowed-extension enforcement (deletes unexpected file types), `stdin=DEVNULL` / `close_fds=True`, and full process-tree cleanup on cancel or browser exit.
+
 ## Files in the Extension Zip
 
 Only the runtime files needed to run the extension are packaged:
@@ -84,3 +96,4 @@ Only the runtime files needed to run the extension are packaged:
 - `styles.css`
 - `popup.html`
 - `dashboard.html`
+- `icons/icon16.png`, `icons/icon32.png`, `icons/icon48.png`, `icons/icon128.png`

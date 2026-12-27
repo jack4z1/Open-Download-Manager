@@ -10,13 +10,16 @@
   <div class="shell">
     <header class="header">
       <div class="brand">
-        <canvas id="logo" width="64" height="64" aria-hidden="true"></canvas>
+        <img class="logo" src="icons/icon48.png" width="32" height="32" alt="Open Download Manager" />
         <div>
           <h1>Open Download Manager</h1>
-          <p class="subtitle">Right-click any image, GIF, or video</p>
+          <p class="subtitle">Media &amp; streaming downloads</p>
         </div>
       </div>
-      <button id="openDashboardBtn" class="btn ghost" type="button" title="Open full-tab dashboard">Dashboard</button>
+      <div class="header-actions">
+        <button id="pageVideoBtn" class="btn primary small" type="button" title="Download video from the active tab using local yt-dlp + ffmpeg">Page video</button>
+        <button id="openDashboardBtn" class="btn ghost small" type="button" title="Open full-tab dashboard">Dashboard</button>
+      </div>
     </header>
 
     <nav class="tabs" role="tablist" aria-label="Popup views">
@@ -129,6 +132,14 @@
             <button id="refreshTifBtn" class="btn ghost" type="button">Update</button>
           </div>
           <div class="divider"></div>
+          <div class="blocklist-row">
+            <div>
+              <div class="toggle-title">Local stream engine (yt-dlp + ffmpeg)</div>
+              <div id="nativeStatus" class="hint">Checking...</div>
+            </div>
+            <button id="recheckNativeBtn" class="btn ghost" type="button">Check</button>
+          </div>
+          <div class="divider"></div>
           <div class="toggle-title">Local, free, no-API-key checks</div>
           <ul class="info-list">
             <li>File signature (magic-byte) pre-check with strict toggle</li>
@@ -159,7 +170,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="shared.js"></script>
-  <script src="icons.js"></script>
   <script src="ui.js"></script>
 </body>
 </html>
