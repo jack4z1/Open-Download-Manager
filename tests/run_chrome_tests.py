@@ -243,7 +243,8 @@ async def run_tests():
                 document.querySelector('[data-view="about"]').click();
                 return {
                     title: document.title,
-                    expandText: document.getElementById('openDashboardBtn')?.textContent?.trim(),
+                    expandAriaLabel: document.getElementById('openDashboardBtn')?.getAttribute('aria-label') || '',
+                    expandHasSvg: Boolean(document.getElementById('openDashboardBtn')?.querySelector('svg')),
                     queueTabText: document.getElementById('tab-queue')?.textContent?.trim(),
                     aboutTabText: document.getElementById('tab-about')?.textContent?.trim(),
                     logoWidth: document.querySelector('.logo')?.width || 0,
@@ -258,7 +259,8 @@ async def run_tests():
             "Popup renders + TOCTOU caveat + no errors",
             popup_check["hasCaveat"]
             and popup_check["hasNoExternalScripts"]
-            and popup_check["expandText"] == "Expand"
+            and "expand" in popup_check["expandAriaLabel"].lower()
+            and popup_check["expandHasSvg"]
             and popup_check["queueTabText"] == "Dashboard"
             and popup_check["aboutTabText"] == "About"
             and len(popup_errors) == 0,
